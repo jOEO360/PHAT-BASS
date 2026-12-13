@@ -1,0 +1,48 @@
+
+name: Build PHAT BASS for Logic
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Install CMake
+        run: brew install cmake
+
+      - name: Configure plugin
+        run: |
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=x86_64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
+
+      - name: Build plugin
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Package Audio Unit
+        run: |
+          COMPONENT=$(find build -type d -name "*.component" -print -quit)
+          if [ -z "$COMPONENT" ]; then
+            echo "Audio Unit component was not found."
+            exit 1
+          fi
+          mkdir -p dmg_contents
+          cp -R "$COMPONENT" dmg_contents/
+          hdiutil create -volname "PHAT BASS" \
+            -srcfolder dmg_contents \
+            -ov -format UDZO PHAT_BASS.dmg
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: PHAT-BASS-Mac-Installer
+          path: PHAT_BASS.dmg
