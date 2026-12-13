@@ -39,6 +39,8 @@ private:
     {
         double phase = 0.0, subPhase = 0.0, fizzPhase = 0.0, lfoPhase = 0.0;
         float envelope = 0.0f;
+        float releaseStep = 0.0f;
+        float gateGain = 1.0f;
         float last = 0.0f, lp = 0.0f;
         float formant1 = 0.0f, formant2 = 0.0f;
         float velocity = 0.8f;
