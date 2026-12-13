@@ -20,7 +20,7 @@ jobs:
 
       - name: Configure plugin
         run: |
-          cmake -B build -S . \
+          cmake -B build -S PHAT_BASS_v1 \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=x86_64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
