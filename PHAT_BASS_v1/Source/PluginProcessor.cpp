@@ -70,8 +70,14 @@ void PhatBassAudioProcessor::noteOn (int note, float velocity)
 
 void PhatBassAudioProcessor::noteOff (int note)
 {
+    const float releaseSeconds = juce::jmax (0.001f, getParam ("RELEASE"));
+    const float samples = releaseSeconds * (float) sr;
     for (auto& v : voices)
-        if (v.active && v.note == note) v.envStage = EnvStage::release;
+        if (v.active && v.note == note)
+        {
+            v.releaseStep = v.envelope / samples;
+            v.envStage = EnvStage::release;
+        }
 }
 
 float PhatBassAudioProcessor::renderVoice (Voice& v, bool sequencerGate)
@@ -105,8 +111,8 @@ float PhatBassAudioProcessor::renderVoice (Voice& v, bool sequencerGate)
             v.envelope = sustain;
             break;
         case EnvStage::release:
-            v.envelope -= v.envelope / (release * (float) sr);
-            if (v.envelope < 0.0001f) { v.active = false; return 0.0f; }
+            v.envelope -= v.releaseStep;
+            if (v.envelope <= 0.0f) { v.envelope = 0.0f; v.active = false; return 0.0f; }
             break;
     }
 
@@ -146,23 +152,17 @@ float PhatBassAudioProcessor::renderVoice (Voice& v, bool sequencerGate)
     x = x * (0.72f - grit * 0.12f) + v.lp * (0.18f + throat * 0.16f);
     x += fizz * sizzle * 0.08f;
 
-    const float gate = sequencerGate ? 1.0f : 0.0f;
-    return x * v.envelope * v.velocity * (0.45f + phat * 0.35f) * gate;
+    // Smooth sequencer edges over a few milliseconds to avoid clicks.
+    const float gateTarget = sequencerGate ? 1.0f : 0.0f;
+    const float gateCoefficient = 1.0f - std::exp (-1.0f / (0.003f * (float) sr));
+    v.gateGain += (gateTarget - v.gateGain) * gateCoefficient;
+    return x * v.envelope * v.velocity * (0.45f + phat * 0.35f) * v.gateGain;
 }
 
 void PhatBassAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
-
-    for (const auto metadata : midi)
-    {
-        const auto msg = metadata.getMessage();
-        if (msg.isNoteOn()) noteOn (msg.getNoteNumber(), msg.getFloatVelocity());
-        else if (msg.isNoteOff()) noteOff (msg.getNoteNumber());
-        else if (msg.isAllNotesOff() || msg.isAllSoundOff())
-            for (auto& v : voices) v.envStage = EnvStage::release;
-    }
 
     double ppqStart = fallbackPpq;
     double bpm = 120.0;
@@ -186,26 +186,59 @@ void PhatBassAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     for (int i = 0; i < 16; ++i)
     {
         const auto id = stepId (i);
-        steps[i] = parameters.getRawParameterValue (id.toRawUTF8())->load() > 0.5f;
+        if (auto* value = parameters.getRawParameterValue (id))
+            steps[i] = value->load() > 0.5f;
+        else
+            steps[i] = false;
     }
 
     const float out = getParam ("OUTPUT");
     const int numSamples = buffer.getNumSamples();
+
+    // Apply MIDI events at their actual sample positions, not all at block start.
+    juce::MidiBuffer::Iterator midiIterator (midi);
+    juce::MidiMessage midiMessage;
+    int midiSamplePosition = 0;
+    bool hasMidiEvent = midiIterator.getNextEvent (midiMessage, midiSamplePosition);
+
     for (int s = 0; s < numSamples; ++s)
     {
-        const double ppq = hasHostPpq ? ppqStart + (double) s * bpm / (60.0 * sr)
-                                      : fallbackPpq;
+        while (hasMidiEvent && midiSamplePosition <= s)
+        {
+            if (midiMessage.isNoteOn())
+                noteOn (midiMessage.getNoteNumber(), midiMessage.getFloatVelocity());
+            else if (midiMessage.isNoteOff())
+                noteOff (midiMessage.getNoteNumber());
+            else if (midiMessage.isAllNotesOff() || midiMessage.isAllSoundOff())
+            {
+                const float samples = juce::jmax (0.001f, getParam ("RELEASE")) * (float) sr;
+                for (auto& v : voices)
+                    if (v.active)
+                    {
+                        v.releaseStep = v.envelope / samples;
+                        v.envStage = EnvStage::release;
+                    }
+            }
+            hasMidiEvent = midiIterator.getNextEvent (midiMessage, midiSamplePosition);
+        }
+
+        const double ppq = hasHostPpq
+            ? ppqStart + (double) s * bpm / (60.0 * sr)
+            : fallbackPpq;
         int step = (int) std::floor (ppq * 4.0) % 16;
         if (step < 0) step += 16;
         const bool gate = ! sequencerEnabled || steps[step];
 
         float mono = 0.0f;
-        for (auto& v : voices) mono += renderVoice (v, gate);
+        for (auto& v : voices)
+            mono += renderVoice (v, gate);
+
         mono = std::tanh (mono * 0.8f) * out * 0.8f;
         for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
             buffer.setSample (ch, s, mono);
 
-        if (! hasHostPpq) fallbackPpq += bpm / (60.0 * sr);
+        if (! hasHostPpq)
+            fallbackPpq += bpm / (60.0 * sr);
     }
 }
 
