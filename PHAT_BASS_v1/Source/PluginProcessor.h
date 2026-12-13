@@ -18,7 +18,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.5; }
+    double getTailLengthSeconds() const override { return 2.0; }
 
     int getNumPrograms() override { return 5; }
     int getCurrentProgram() override { return currentProgram; }
@@ -30,33 +30,33 @@ public:
     void setStateInformation (const void*, int) override;
 
     juce::AudioProcessorValueTreeState parameters;
-
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 private:
+    enum class EnvStage { attack, decay, sustain, release };
+
     struct Voice
     {
         double phase = 0.0, subPhase = 0.0, fizzPhase = 0.0, lfoPhase = 0.0;
         float envelope = 0.0f;
-        float release = 0.0f;
-        float last = 0.0f;
-        float lp = 0.0f;
+        float last = 0.0f, lp = 0.0f;
         float formant1 = 0.0f, formant2 = 0.0f;
         float velocity = 0.8f;
         int note = -1;
         bool active = false;
+        EnvStage envStage = EnvStage::attack;
     };
 
     static constexpr int maxVoices = 12;
     Voice voices[maxVoices];
     double sr = 44100.0;
+    double fallbackPpq = 0.0;
     int currentProgram = 0;
-    juce::Random random;
 
     float getParam (const char* id) const;
     void noteOn (int note, float velocity);
     void noteOff (int note);
-    float renderVoice (Voice& v);
+    float renderVoice (Voice& v, bool sequencerGate);
     void applyProgram (int index);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PhatBassAudioProcessor)
