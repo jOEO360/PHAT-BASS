@@ -1,0 +1,27 @@
+PHAT BASS - FACTORY PRESET GUIDE
+
+The five programs are available from the host's program selector.
+They are starting points; use the front-panel controls to taste.
+
+1. PHAT SAW
+   Big saw body, moderate grit, solid sub, restrained motion.
+
+2. DIRTY LECCY
+   More throat and saturation for a rough free-party bass tone.
+
+3. THROAT RIPPER
+   Stronger vocal resonance and more movement.
+
+4. ACID GRIND
+   More wobble, moderate throat, tight gritty midrange.
+
+5. SIZZLE BASS
+   Increased high harmonics for a fizzy, tearing top end.
+
+Suggested starting point:
+- Start on PHAT SAW.
+- Raise THROAT until the vowel character speaks.
+- Raise SIZZLE for fizz.
+- Raise GRIT until it bites, then back off slightly.
+- Adjust WOBBLE to taste.
+- Keep SUB high enough to feel the fundamental, not so high that it masks the mid-bass.
